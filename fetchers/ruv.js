@@ -36,7 +36,8 @@ const SPORT_KEYWORDS = {
               'meistaradeild', 'europa league', 'world cup', 'em í fótbolta',
               'hm í fótbolta', 'hm kvenna', 'em kvenna', 'undankeppni hm',
               'undankeppni em', 'sambandsdeildin', 'lengjudeild', 'nations league'],
-  hb:        ['handbolti', 'handknattleik', 'handball', 'em í handbolti', 'hm í handbolti'],
+  hb:        ['handbolti', 'handbolta', 'handboltinn', 'handbolt', 'hanbolt',
+              'handknattleik', 'handball', 'em í handbolt', 'hm í handbolt'],
   kb:        ['körfubolti', 'basketball', 'nba', 'euroleague', 'em í körfubolta'],
   f1:        ['formúla 1', 'formula 1', 'grand prix', 'motogp', 'indycar',
               'mótorsport', 'motorsport', 'nascar', 'rally', 'rallycross',
@@ -90,11 +91,51 @@ const NON_SPORT_BLACKLIST = [
   'heimaleikfimi', 'svanasöngur', 'heimilisl', 'okkar á milli', 'ray rannsakar',
 ];
 
-function detectSport(title, subtitle, description) {
+// RÚV encodes the sport in the image filename (base64url-encoded config inside
+// the image URL path), e.g. EM_KVENNA_HANBOLTA26 → handball, …FOTBOLTA… →
+// football. This is RÚV's own categorization, so it's the most reliable signal
+// — it resolves cases where the title is just "Team A - Team B" or "Stofan"
+// with empty subtitle, and disambiguates women's EM/HM (handball vs football).
+function sportFromFilename(s) {
+  // NB: RÚV often writes "HANBOLTA" (no d) — match both stems.
+  if (/hanbolt|handbolt|handball|handknatt/.test(s)) return 'hb';
+  if (/fotbolt|fótbolt|knattspyrn|football|soccer/.test(s)) return 'fb';
+  if (/korfubolt|körfubolt|korfuknatt|basket/.test(s)) return 'kb';
+  if (/ishokk|íshokk|hockey/.test(s)) return 'hockey';
+  if (/golf/.test(s)) return 'golf';
+  if (/tennis/.test(s)) return 'tennis';
+  if (/motorsport|mótorsport|formula|formúla|motogp/.test(s)) return 'f1';
+  if (/\bsund\b|swimming/.test(s)) return 'swimming';
+  if (/fimleik|gymnast/.test(s)) return 'gym';
+  if (/frjals|frjáls|athletics|maraþon|maraton/.test(s)) return 'athletics';
+  if (/skíð|skidi|alpine|slalom|biathlon|langrenn/.test(s)) return 'ski';
+  if (/hjolrei|hjólrei|cycling/.test(s)) return 'cycling';
+  if (/pilukast|pílukast|darts/.test(s)) return 'darts';
+  if (/sn[oó]ker|snooker/.test(s)) return 'snooker';
+  return null;
+}
+
+function detectSportFromImage(imageUrl) {
+  if (!imageUrl) return null;
+  try {
+    const seg = imageUrl.replace(/^https?:\/\/[^/]+\//, '').split(/[?#]/)[0];
+    const b64 = seg.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = Buffer.from(b64, 'base64').toString('utf8').toLowerCase();
+    return sportFromFilename(decoded);
+  } catch (e) { return null; }
+}
+
+function detectSport(title, subtitle, description, image) {
   const titleLow = title.toLowerCase();
   const text = `${titleLow} ${(subtitle || '').toLowerCase()} ${(description || '').toLowerCase()}`;
 
   if (NON_SPORT_BLACKLIST.some(bl => titleLow.includes(bl))) return null;
+
+  // 1) Image filename — RÚV's own sport tag, the most reliable signal.
+  const fromImg = detectSportFromImage(image);
+  if (fromImg) return fromImg;
+
+  // 2) Fall back to title/text keywords.
   if (EXACT_SPORT_TITLES.has(titleLow.trim())) return 'fb';
   for (const [sport, keywords] of Object.entries(TITLE_SPORT_KEYWORDS)) {
     if (keywords.some(kw => titleLow.includes(kw))) return sport;
@@ -133,7 +174,7 @@ function normalizeEvent(ev, channel) {
   const title = ev.title || '';
   const subtitle = ev.subtitle || '';
   const description = ev.description || '';
-  const sport = detectSport(title, subtitle, description);
+  const sport = detectSport(title, subtitle, description, ev.image);
   if (!sport) return null;
 
   const start = new Date(ev.start_time);
