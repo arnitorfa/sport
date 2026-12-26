@@ -878,12 +878,12 @@ function MSportPicker({ D, pal, selectedSports, toggle, clearAll, onClose }) {
               background: 'transparent', border: 'none',
               color: pal.muted, fontSize: 11, fontWeight: 600, fontFamily: 'inherit',
             }}>
-              {t('picker.clear')}
+              {D.t('picker.clear')}
             </button>
           )}
         </div>
         <div style={{ fontSize: 11, color: pal.muted, marginBottom: 14, lineHeight: 1.4 }}>
-          {t('picker.hint')}
+          {D.t('picker.hint')}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
           {sports.map((sp) => {
@@ -950,7 +950,7 @@ function MSubjectPicker({ event, follows, toggleFollow, pal, onClose }) {
                       margin: '0 auto 14px' }} />
         <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.20em',
                       textTransform: 'uppercase', color: pal.muted, marginBottom: 6 }}>
-          {t('fav.add')}
+          {(window.IF_I18N ? window.IF_I18N.t('fav.add') : 'Bæta við uppáhalds')}
         </div>
         <div style={{ fontSize: 15.5, fontWeight: 700, lineHeight: 1.2,
                       letterSpacing: '-0.01em', marginBottom: 12 }}>
