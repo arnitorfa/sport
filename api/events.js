@@ -365,27 +365,52 @@ function crossFitFallbackEvent(dateStr) {
   };
 }
 
-// Manual global YouTube events shown in every country, added fresh to each
-// response (never persisted to cache, so live/upcoming/done stays correct).
-// During the CrossFit Games we pull the ACTUAL scheduled/live streams from the
-// YouTube Data API (exact times, may be several per day); if that's
-// unavailable we fall back to a single fixed daily block.
+// ── YouTube stream sources ───────────────────────────────────────────────────
+// Free, globally-available YouTube events we fold into the schedule. Each is
+// active only within its `inWindow` period (to save API quota) and pulls the
+// ACTUAL scheduled/live streams from the YouTube Data API via fetchYoutubeStreams
+// (exact times, may be several per day). `fallback`, if set, is used when the
+// API returns nothing (e.g. no key configured).
+const YT_SOURCES = [
+  {
+    // CrossFit Games — a few-day event in July
+    channelId: CROSSFIT_CHANNEL,
+    inWindow: (d) => d >= CROSSFIT_START && d <= CROSSFIT_END,
+    meta: crossFitMeta,
+    fallback: crossFitFallbackEvent,
+  },
+  {
+    // FIS Ski & Snowboard World Cup — official channel streaming the whole
+    // winter season (alpine, ski jumping, cross-country, freestyle, snowboard,
+    // Nordic combined …). Shown under Vetraríþróttir. Season window: Oct–Apr.
+    channelId: 'UCYH4lDJKbTq2YTGQC76mkcQ', // @skiandsnowboardworldcup
+    inWindow: (d) => { const m = +d.slice(5, 7); return m >= 10 || m <= 4; },
+    meta: () => ({
+      sport: 'ski',
+      title: 'FIS heimsbikar',
+      sub: '',
+      comp: 'Ski & Snowboard World Cup',
+      subjects: [{ key: 'c:fis-world-cup', label: 'FIS World Cup', type: 'comp' }],
+    }),
+    fallback: null, // only show real scheduled/live streams
+  },
+];
+
+// Manual global YouTube events, added fresh to each response (never persisted to
+// cache, so live/upcoming/done stays correct). Sources are queried in parallel.
 async function globalManualEvents(dateStr, fetch) {
-  const out = [];
-  if (dateStr >= CROSSFIT_START && dateStr <= CROSSFIT_END) {
-    const meta = crossFitMeta(dateStr);
+  const apiKey = process.env.YOUTUBE_API_KEY;
+  const active = YT_SOURCES.filter((s) => s.inWindow(dateStr));
+  const results = await Promise.all(active.map(async (src) => {
+    const meta = src.meta(dateStr);
     let streams = null;
     try {
-      streams = await fetchYoutubeStreams(
-        CROSSFIT_CHANNEL, dateStr, fetch, process.env.YOUTUBE_API_KEY, meta);
+      streams = await fetchYoutubeStreams(src.channelId, dateStr, fetch, apiKey, meta);
     } catch (e) { /* fall back below */ }
-    if (streams && streams.length > 0) {
-      out.push(...streams);
-    } else {
-      out.push(crossFitFallbackEvent(dateStr)); // no key / no streams found
-    }
-  }
-  return out;
+    if (streams && streams.length > 0) return streams;
+    return src.fallback ? [src.fallback(dateStr)] : [];
+  }));
+  return results.flat();
 }
 
 // ── Vercel handler ──────────────────────────────────────────────────────────
