@@ -398,17 +398,24 @@ const YT_SOURCES = [
 
 // Manual global YouTube events, added fresh to each response (never persisted to
 // cache, so live/upcoming/done stays correct). Sources are queried in parallel.
-async function globalManualEvents(dateStr, fetch) {
+// `diag` (optional) collects per-source diagnostics for ?debug=1.
+async function globalManualEvents(dateStr, fetch, diag) {
   const apiKey = process.env.YOUTUBE_API_KEY;
   const active = YT_SOURCES.filter((s) => s.inWindow(dateStr));
   const results = await Promise.all(active.map(async (src) => {
     const meta = src.meta(dateStr);
-    let streams = null;
+    let streams = null, error = null;
     try {
       streams = await fetchYoutubeStreams(src.channelId, dateStr, fetch, apiKey, meta);
-    } catch (e) { /* fall back below */ }
-    if (streams && streams.length > 0) return streams;
-    return src.fallback ? [src.fallback(dateStr)] : [];
+    } catch (e) { error = e.message; }
+    const evs = (streams && streams.length > 0) ? streams
+              : (src.fallback ? [src.fallback(dateStr)] : []);
+    if (diag) diag.push({
+      channel: src.channelId, sport: meta.sport, hasKey: !!apiKey,
+      streams: streams === null ? null : streams.length, used: evs.length,
+      ...(error ? { error } : {}),
+    });
+    return evs;
   }));
   return results.flat();
 }
@@ -558,7 +565,8 @@ export default async function handler(req, res) {
     // Global manual YouTube events (CrossFit Games etc.) — added fresh to every
     // response regardless of country or cache path, so their live/upcoming/done
     // status is always current and they're never persisted stale.
-    const manual = await globalManualEvents(dateStr, globalThis.fetch);
+    const ytDiag = [];
+    const manual = await globalManualEvents(dateStr, globalThis.fetch, debug ? ytDiag : null);
     if (manual.length) {
       events = [...events, ...manual];
       sortEvents(events);
@@ -579,6 +587,11 @@ export default async function handler(req, res) {
         return u.includes('SUPABASE') || u.includes('FOOTBALL') ||
                u.includes('APISPORTS') || u.includes('YOUTUBE');
       });
+      // YouTube manual sources (CrossFit, FIS ski) — if this field is ABSENT in
+      // the response, the latest api/events.js isn't deployed. If present with
+      // streams:0, the YouTube API returned no live/upcoming streams (likely
+      // geo-restricted or none scheduled that day).
+      payload.ytDiag = ytDiag;
       // debug always bypasses the edge cache so the numbers are fresh
       res.setHeader('Cache-Control', 'no-store');
     } else if (events.length === 0 && sources && sources.every((s) => s.error)) {
