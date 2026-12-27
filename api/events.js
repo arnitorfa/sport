@@ -379,11 +379,24 @@ const YT_SOURCES = [
     meta: crossFitMeta,
     fallback: crossFitFallbackEvent,
   },
-  // NB: The FIS "Ski & Snowboard World Cup" YouTube channel
-  // (UCYH4lDJKbTq2YTGQC76mkcQ) was tried here but its live streams are
-  // geo-restricted ("pending geographies") and return 0 from Iceland/the
-  // Nordics — Viaplay holds the winter-sports rights here, so that content
-  // comes through the Viaplay fetcher instead (classified as 'ski').
+  {
+    // FIS Ski & Snowboard World Cup — official channel streaming the whole
+    // winter season (alpine, ski jumping, cross-country, freestyle, snowboard,
+    // Nordic combined …). Shown under Vetraríþróttir as a free alternative to
+    // Viaplay. We read the channel's uploads playlist (see youtube.js), which
+    // returns the schedule regardless of geo — individual playback may still be
+    // geo-restricted, but YouTube handles that per viewer. Season window: Oct–Apr.
+    channelId: 'UCYH4lDJKbTq2YTGQC76mkcQ', // @skiandsnowboardworldcup
+    inWindow: (d) => { const m = +d.slice(5, 7); return m >= 10 || m <= 4; },
+    meta: () => ({
+      sport: 'ski',
+      title: 'FIS heimsbikar',
+      sub: '',
+      comp: 'Ski & Snowboard World Cup',
+      subjects: [{ key: 'c:fis-world-cup', label: 'FIS World Cup', type: 'comp' }],
+    }),
+    fallback: null, // only show real scheduled/live streams
+  },
 ];
 
 // Manual global YouTube events, added fresh to each response (never persisted to
