@@ -397,6 +397,49 @@ const YT_SOURCES = [
     }),
     fallback: null, // only show real scheduled/live streams
   },
+  {
+    // FIDE — official chess channel. Live broadcasts from the World
+    // Championship cycle, World Rapid & Blitz, World Cup, Candidates, etc.
+    // Chess events happen year-round, so always query (channel-cached).
+    channelId: 'UC9B47GnzCRFHTT1BIBWvStQ', // @FIDE_chess
+    inWindow: () => true,
+    meta: () => ({
+      sport: 'chess',
+      title: 'Skák',
+      sub: '',
+      comp: 'FIDE',
+      subjects: [{ key: 'c:fide-chess', label: 'FIDE', type: 'comp' }],
+    }),
+    fallback: null,
+  },
+  {
+    // Volleyball World (FIVB) — live coverage of indoor & beach volleyball
+    // (Nations League, World Championships …). Shown under Blak. Year-round.
+    channelId: 'UCNMg6XDhRZI2QzL4pWOvP_w', // @volleyballworld
+    inWindow: () => true,
+    meta: () => ({
+      sport: 'volleyball',
+      title: 'Blak',
+      sub: '',
+      comp: 'Volleyball World',
+      subjects: [{ key: 'c:volleyball-world', label: 'Volleyball World', type: 'comp' }],
+    }),
+    fallback: null,
+  },
+  {
+    // World Athletics — live track & field (Diamond League, World Champs,
+    // indoor, cross country …). Shown under Frjálsar. Year-round.
+    channelId: 'UCQk7fWv15ChjMJLCRVmtApw', // @WorldAthletics
+    inWindow: () => true,
+    meta: () => ({
+      sport: 'athletics',
+      title: 'Frjálsar',
+      sub: '',
+      comp: 'World Athletics',
+      subjects: [{ key: 'c:world-athletics', label: 'World Athletics', type: 'comp' }],
+    }),
+    fallback: null,
+  },
 ];
 
 // Manual global YouTube events, added fresh to each response (never persisted to
@@ -595,6 +638,38 @@ export default async function handler(req, res) {
       // streams:0, the YouTube API returned no live/upcoming streams (likely
       // geo-restricted or none scheduled that day).
       payload.ytDiag = ytDiag;
+      // Deep YouTube diagnostic — reads the FIS channel's uploads playlist
+      // DIRECTLY (independent of fetchers/youtube.js), so we can tell whether
+      // the channel actually has scheduled/live streams and on which dates.
+      // If this shows liveStreams>0 but ytDiag shows streams:0, the new
+      // fetchers/youtube.js isn't deployed.
+      payload.ytRaw = await (async () => {
+        const key = process.env.YOUTUBE_API_KEY;
+        if (!key) return { error: 'no key' };
+        const ch = 'UCYH4lDJKbTq2YTGQC76mkcQ';
+        const base = 'https://www.googleapis.com/youtube/v3';
+        try {
+          const uploads = 'UU' + ch.slice(2);
+          const plR = await fetch(`${base}/playlistItems?part=contentDetails&playlistId=${uploads}&maxResults=50&key=${key}`);
+          if (!plR.ok) return { stage: 'playlistItems', status: plR.status };
+          const pl = await plR.json();
+          const ids = (pl.items || []).map((it) => it.contentDetails && it.contentDetails.videoId).filter(Boolean);
+          if (!ids.length) return { playlistItems: 0 };
+          const vR = await fetch(`${base}/videos?part=snippet,liveStreamingDetails&id=${ids.slice(0, 50).join(',')}&key=${key}`);
+          if (!vR.ok) return { stage: 'videos', status: vR.status };
+          const vd = await vR.json();
+          const streams = (vd.items || []).filter((v) => v.liveStreamingDetails &&
+            (v.liveStreamingDetails.scheduledStartTime || v.liveStreamingDetails.actualStartTime));
+          return {
+            playlistItems: ids.length,
+            liveStreams: streams.length,
+            sample: streams.slice(0, 8).map((v) => ({
+              t: v.liveStreamingDetails.scheduledStartTime || v.liveStreamingDetails.actualStartTime,
+              title: (v.snippet.title || '').slice(0, 45),
+            })),
+          };
+        } catch (e) { return { error: e.message }; }
+      })();
       // debug always bypasses the edge cache so the numbers are fresh
       res.setHeader('Cache-Control', 'no-store');
     } else if (events.length === 0 && sources && sources.every((s) => s.error)) {
