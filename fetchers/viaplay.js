@@ -39,9 +39,15 @@ const VIAPLAY_SPORT_MAP = {
   'ishockey':           'hockey',
   'vintersport':        'ski',
   'vintersporter':      'ski',
+  'vinter':             'ski',
   'langdakning':        'ski',
+  'langrenn':           'ski',
   'alpint':             'ski',
   'skidskytte':         'ski',
+  'backhoppning':       'ski',
+  'snowboard':          'ski',
+  'freestyle':          'ski',
+  'freeski':            'ski',
   'friidrott':          'athletics',
   'cykling':            'cycling',
   'cykel':              'cycling',
@@ -142,6 +148,22 @@ function detectViaplaySport(publicPath, title, seriesTitle) {
       t.includes('motorsport') || t.includes('mótorsport') || t.includes('dtm') ||
       t.includes('indy nxt') || t.includes('adac gt4') || t.includes('ferrari challenge') ||
       t.includes('gt4') || t.includes('gt3') || t.includes('gt world challenge')) return 'f1';
+  // Winter sports — alpine, biathlon, cross-country, ski jumping, snowboard,
+  // freestyle … all map to 'ski' (Vetraríþróttir). Viaplay brands them
+  // "Viaplay Vinter". Checked before football so e.g. "Biathlon World Team
+  // Challenge" isn't mislabelled as fb.
+  if (t.includes('biathlon') || t.includes('skidskytte') || t.includes('skíðaskotfimi') ||
+      t.includes('alpint') || t.includes('alpine skiing') || t.includes('slalom') ||
+      t.includes('super-g') || t.includes('downhill') ||
+      t.includes('längd') || t.includes('langrenn') || t.includes('cross-country') ||
+      t.includes('cross country') || t.includes('skíðaganga') || t.includes('gönguskíði') ||
+      t.includes('backhopp') || t.includes('ski jump') || t.includes('skíðastökk') ||
+      t.includes('nordic combined') || t.includes('nordisk kombination') ||
+      t.includes('snowboard') || t.includes('snjóbretti') ||
+      t.includes('freestyle') || t.includes('freeski') || t.includes('skicross') ||
+      t.includes('ski cross') || t.includes('moguls') ||
+      t.includes('viaplay vinter') || t.includes('vinterstudion') ||
+      t.includes('ski world cup') || t.includes('fis ')) return 'ski';
   if (t.includes('football') || t.includes('fótbolti') || t.includes('premier league') ||
       t.includes('champions league') || t.includes('bundesliga')) return 'fb';
   if (t.includes('tennis')) return 'tennis';
